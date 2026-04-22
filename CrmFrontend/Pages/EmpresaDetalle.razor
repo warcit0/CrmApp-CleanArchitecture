@@ -1,0 +1,111 @@
+@page "/empresas/{Id:int}"
+
+<PageTitle>@(_empresa?.Nombre ?? "Empresa") - CRM</PageTitle>
+
+@if (_loading)
+{
+        <LoadingIndicator Visible="true" />
+}
+else if (_empresa == null)
+{
+        <MudAlert Severity="Severity.Warning">Empresa no encontrada</MudAlert>
+}
+else
+{
+        <MudStack Spacing="3">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                <MudText Typo="Typo.h4">@_empresa.Nombre</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit" OnClick="OpenEditDialog">
+                    Editar
+                </MudButton>
+            </MudStack>
+
+            <MudCard>
+                <MudCardContent>
+                    <MudStack Spacing="2">
+                        <MudText><strong>Industria:</strong> @_empresa.Industria</MudText>
+                        <MudText><strong>Dirección:</strong> @_empresa.Direccion</MudText>
+                    </MudStack>
+                </MudCardContent>
+            </MudCard>
+
+            <MudCard>
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Contactos</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                @if (_contactos.Any())
+                {
+                            <MudList T="Contacto" Dense="true">
+                        @foreach (var c in _contactos)
+                        {
+                                        <MudListItem T="Contacto" Href="@($"/contactos/{c.Id}")" Icon="@Icons.Material.Filled.People">
+                                @c.Nombre - @c.Email
+                                        </MudListItem>
+                        }
+                            </MudList>
+                }
+                else
+                {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">No hay contactos en esta empresa</MudText>
+                            <MudButton Variant="Variant.Outlined" Href="@($"/contactos?empresaId={Id}&new=1")" Class="mt-2">Agregar Contacto</MudButton>
+                }
+                </MudCardContent>
+            </MudCard>
+        </MudStack>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] private IEmpresaService EmpresaService { get; set; } = default!;
+    [Inject] private IContactoService ContactoService { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private bool _loading = true;
+    private Empresa? _empresa;
+    private List<Contacto> _contactos = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        var empRes = await EmpresaService.GetByIdAsync(Id);
+        var conRes = await ContactoService.GetByEmpresaAsync(Id);
+
+        if (empRes.Success && empRes.Data != null)
+            _empresa = empRes.Data;
+        else
+            Snackbar.Add(empRes.ErrorMessage ?? "Error", Severity.Error);
+
+        if (conRes.Success && conRes.Data != null)
+            _contactos = conRes.Data;
+
+        _loading = false;
+    }
+
+    private async Task OpenEditDialog()
+    {
+        if (_empresa == null) return;
+        var parameters = new DialogParameters { ["Empresa"] = _empresa };
+        var dialog = await DialogService.ShowAsync<EmpresaDialog>("Editar Empresa", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Empresa updated)
+        {
+            var upd = await EmpresaService.UpdateAsync(Id, updated);
+            if (upd.Success)
+            {
+                Snackbar.Add("Empresa actualizada", Severity.Success);
+                _empresa = updated;
+            }
+            else
+                Snackbar.Add(upd.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+}

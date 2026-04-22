@@ -1,0 +1,158 @@
+@page "/"
+@page "/dashboard"
+
+<PageTitle>Dashboard - CRM</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Dashboard</MudText>
+
+@if (_loading)
+{
+    <LoadingIndicator Visible="true" />
+}
+else
+{
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h3" Color="Color.Primary">@_totalEmpresas</MudText>
+                    <MudText Typo="Typo.body1">Total Empresas</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h3" Color="Color.Secondary">@_totalContactos</MudText>
+                    <MudText Typo="Typo.body1">Total Contactos</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudCard Elevation="2">
+                <MudCardContent>
+                    <MudText Typo="Typo.h3" Color="Color.Tertiary">@_totalActividades</MudText>
+                    <MudText Typo="Typo.body1">Actividades</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid Class="mt-4">
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2" Class="mt-4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Empresas recientes</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    @if (_empresas.Any())
+                    {
+                        <MudList T="Empresa" Dense="true">
+                            @foreach (var e in _empresas.Take(5))
+                            {
+                                <MudListItem T="Empresa" Href="@($"/empresas/{e.Id}")" Icon="@Icons.Material.Filled.Business">
+                                    @e.Nombre
+                                </MudListItem>
+                            }
+                        </MudList>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">No hay empresas</MudText>
+                    }
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2" Class="mt-4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Contactos recientes</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    @if (_contactos.Any())
+                    {
+                        <MudList T="Contacto" Dense="true">
+                            @foreach (var c in _contactos.Take(5))
+                            {
+                                <MudListItem T="Contacto" Href="@($"/contactos/{c.Id}")" Icon="@Icons.Material.Filled.People">
+                                    @c.Nombre
+                                </MudListItem>
+                            }
+                        </MudList>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">No hay contactos</MudText>
+                    }
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Inject] private IEmpresaService EmpresaService { get; set; } = default!;
+    [Inject] private IContactoService ContactoService { get; set; } = default!;
+    [Inject] private IActividadService ActividadService { get; set; } = default!;
+
+    private bool _loading = true;
+    private int _totalEmpresas;
+    private int _totalContactos;
+    private int _totalActividades;
+    private List<Empresa> _empresas = [];
+    private List<Contacto> _contactos = [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadData();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try
+        {
+            var empTask = EmpresaService.GetAllAsync();
+            var conTask = ContactoService.GetAllAsync();
+            var actTask = ActividadService.GetAllAsync();
+
+            await Task.WhenAll(empTask, conTask, actTask);
+
+            var empRes = await empTask;
+            var conRes = await conTask;
+            var actRes = await actTask;
+
+            if (empRes.Success && empRes.Data != null)
+            {
+                _empresas = empRes.Data;
+                _totalEmpresas = _empresas.Count;
+            }
+            if (conRes.Success && conRes.Data != null)
+            {
+                _contactos = conRes.Data;
+                _totalContactos = _contactos.Count;
+            }
+            if (actRes.Success && actRes.Data != null)
+            {
+                _totalActividades = actRes.Data.Count;
+            }
+        }
+        catch
+        {
+            _empresas = [];
+            _contactos = [];
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

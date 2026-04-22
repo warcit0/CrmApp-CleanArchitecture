@@ -1,0 +1,89 @@
+@page "/pipeline"
+
+<PageTitle>Pipeline - CRM</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Pipeline de Contactos (Kanban)</MudText>
+
+@if (_loading)
+{
+    <LoadingIndicator Visible="true" />
+}
+else
+{
+    <MudGrid>
+        @foreach (var stage in _stages)
+        {
+            <MudItem xs="12" sm="6" md="4" lg="2">
+                <MudCard Elevation="2" Class="mud-height-full">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">@stage</MudText>
+                            <MudChip T="string" Size="Size.Small" Color="@GetStageColor(stage)">@_contactosByStage[stage].Count</MudChip>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent Style="min-height: 400px; padding: 8px;">
+                        @foreach (var c in _contactosByStage[stage])
+                        {
+                            <MudCard Outlined="true" Class="ma-2 mud-elevation-1">
+                                <MudCardContent Style="padding: 12px;">
+                                    <MudLink Href="@($"/contactos/{c.Id}")" Typo="Typo.subtitle2" Style="font-weight: bold;">@c.Nombre</MudLink>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block">@c.Email</MudText>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(c.Activo ? Color.Success : Color.Default)" Class="mt-1">@(c.Activo ? "Activo" : "Pausado")</MudChip>
+                                </MudCardContent>
+                            </MudCard>
+                        }
+                        @if (!_contactosByStage[stage].Any())
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Align="Align.Center" Class="mt-4">Sin contactos</MudText>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    [Inject] private IContactoService ContactoService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private bool _loading = true;
+    private List<Contacto> _allContactos = [];
+    private string[] _stages = ["Nuevo", "Contactado", "Negociación", "Ganado", "Perdido"];
+    private Dictionary<string, List<Contacto>> _contactosByStage = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var stage in _stages) _contactosByStage[stage] = [];
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        var result = await ContactoService.GetAllAsync();
+        if (result.Success && result.Data != null)
+        {
+            _allContactos = result.Data;
+            foreach (var stage in _stages)
+            {
+                _contactosByStage[stage] = _allContactos
+                    .Where(c => (c.Status ?? "Nuevo") == stage || (stage == "Nuevo" && string.IsNullOrEmpty(c.Status)))
+                    .ToList();
+            }
+        }
+        else
+            Snackbar.Add(result.ErrorMessage ?? "Error al cargar pipeline", Severity.Error);
+        _loading = false;
+    }
+
+    private Color GetStageColor(string stage) => stage switch
+    {
+        "Nuevo" => Color.Info,
+        "Contactado" => Color.Primary,
+        "Negociación" => Color.Warning,
+        "Ganado" => Color.Success,
+        "Perdido" => Color.Error,
+        _ => Color.Default
+    };
+}

@@ -1,0 +1,168 @@
+@page "/contactos/{Id:int}"
+
+<PageTitle>@(_contacto?.Nombre ?? "Contacto") - CRM</PageTitle>
+
+@if (_loading)
+{
+    <LoadingIndicator Visible="true" />
+}
+else if (_contacto == null)
+{
+    <MudAlert Severity="Severity.Warning">Contacto no encontrado</MudAlert>
+}
+else
+{
+    <MudStack Spacing="3">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+            <MudText Typo="Typo.h4">@_contacto.Nombre</MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Edit"
+                OnClick="OpenEditDialog">
+                Editar
+            </MudButton>
+        </MudStack>
+
+        <MudCard>
+            <MudCardContent>
+                <MudStack Spacing="2">
+                    <MudText><strong>Email:</strong> @_contacto.Email</MudText>
+                    <MudText><strong>Teléfono:</strong> @_contacto.Telefono</MudText>
+                    <MudText><strong>Cargo:</strong> @_contacto.Cargo</MudText>
+                    <MudText><strong>Estado:</strong>
+                        <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(_contacto.Status)">@(_contacto.Status
+                        ?? "Nuevo")</MudChip>
+                        </MudText>
+                        <MudText><strong>Activo:</strong> @(_contacto.Activo ? "Sí" : "No")</MudText>
+                        <MudText><strong>Empresa:</strong>
+                            <MudLink Href="@($"/empresas/{_contacto.EmpresaId}")">@_empresaNombre</MudLink>
+                        </MudText>
+                    </MudStack>
+                </MudCardContent>
+            </MudCard>
+
+            <MudCard>
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">Actividades</MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+                <MudCardContent>
+                    @if (_actividades.Any())
+                {
+                    <MudList T="Actividad" Dense="true">
+                        @foreach (var a in _actividades.OrderByDescending(x => x.Fecha))
+                        {
+                            <MudListItem T="Actividad">
+                                <MudStack>
+                                    <MudText Typo="Typo.body1">@a.Tipo - @a.Fecha.ToString("dd/MM/yyyy")</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@a.Notas</MudText>
+                                </MudStack>
+                            </MudListItem>
+                        }
+                    </MudList>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">No hay actividades</MudText>
+                }
+                <MudButton Variant="Variant.Outlined" OnClick="OpenAddActividadDialog" Class="mt-2">Agregar Actividad
+                </MudButton>
+            </MudCardContent>
+        </MudCard>
+    </MudStack>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [Inject] private IContactoService ContactoService { get; set; } = default!;
+    [Inject] private IActividadService ActividadService { get; set; } = default!;
+    [Inject] private IEmpresaService EmpresaService { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private bool _loading = true;
+    private Contacto? _contacto;
+    private List<Actividad> _actividades = [];
+    private string _empresaNombre = "-";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        var conRes = await ContactoService.GetByIdAsync(Id);
+        var actRes = await ActividadService.GetByContactoAsync(Id);
+
+        if (conRes.Success && conRes.Data != null)
+        {
+            _contacto = conRes.Data;
+            var empRes = await EmpresaService.GetByIdAsync(_contacto.EmpresaId);
+            if (empRes.Success && empRes.Data != null)
+                _empresaNombre = empRes.Data.Nombre;
+        }
+        else
+            Snackbar.Add(conRes.ErrorMessage ?? "Error", Severity.Error);
+
+        if (actRes.Success && actRes.Data != null)
+            _actividades = actRes.Data;
+
+        _loading = false;
+    }
+
+    private async Task OpenEditDialog()
+    {
+        if (_contacto == null) return;
+        var empRes = await EmpresaService.GetAllAsync();
+        var empresas = empRes.Success && empRes.Data != null ? empRes.Data : [];
+        var parameters = new DialogParameters { ["Contacto"] = _contacto, ["Empresas"] = empresas };
+        var dialog = await DialogService.ShowAsync<ContactoDialog>("Editar Contacto", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Contacto updated)
+        {
+            var upd = await ContactoService.UpdateAsync(Id, updated);
+            if (upd.Success)
+            {
+                Snackbar.Add("Contacto actualizado", Severity.Success);
+                _contacto = updated;
+            }
+            else Snackbar.Add(upd.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+
+    private async Task OpenAddActividadDialog()
+    {
+        if (_contacto == null) return;
+        var act = new Actividad { ContactoId = Id, Fecha = DateTime.Today };
+        var parameters = new DialogParameters
+            {
+                ["Actividad"] = act,
+                ["ContactoId"] = Id,
+                ["ContactoNombre"] = _contacto.Nombre,
+                ["Contactos"] = new List<Contacto>()
+            };
+        var dialog = await DialogService.ShowAsync<ActividadDialog>("Nueva Actividad", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Actividad created)
+        {
+            var createRes = await ActividadService.CreateAsync(created);
+            if (createRes.Success)
+            {
+                Snackbar.Add("Actividad creada", Severity.Success);
+                await LoadData();
+            }
+            else Snackbar.Add(createRes.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+
+    private Color GetStatusColor(string? status) => status switch
+    {
+        "Nuevo" => Color.Info,
+        "Contactado" => Color.Primary,
+        "Negociación" => Color.Warning,
+        "Ganado" => Color.Success,
+        "Perdido" => Color.Error,
+        _ => Color.Default
+    };
+}

@@ -1,0 +1,39 @@
+﻿@using MudBlazor
+
+<ErrorBoundary>
+    <ChildContent>
+        <MudThemeProvider IsDarkMode="true" />
+        <MudDialogProvider />
+        <MudSnackbarProvider />
+        <MudPopoverProvider />
+        <Router AppAssembly="@typeof(App).Assembly">
+            <Found Context="routeData">
+                <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+            </Found>
+    <NotFound>
+                <PageTitle>Not found</PageTitle>
+                <LayoutView Layout="@typeof(MainLayout)">
+                    <p role="alert">Sorry, there's nothing at this address.</p>
+                </LayoutView>
+            </NotFound>
+        </Router>
+    </ChildContent>
+    <ErrorContent Context="exception">
+        <div style="padding: 2rem; font-family: sans-serif;">
+            <h2 style="color: #d32f2f;">An error occurred</h2>
+            <p><strong>@(exception?.Message ?? "Unknown error")</strong></p>
+            @if (exception?.InnerException != null)
+            {
+                    <p style="color: #666;">@exception.InnerException.Message</p>
+            }
+            <p style="margin-top: 1rem;">Ensure the API is running at <code>http://localhost:5175</code></p>
+            <button @onclick="Reload" style="padding: 8px 16px; margin-top: 1rem; cursor: pointer;">Reload</button>
+        </div>
+    </ErrorContent>
+</ErrorBoundary>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private void Reload() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+}

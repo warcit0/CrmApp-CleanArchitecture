@@ -1,0 +1,44 @@
+@namespace CrmFrontend.Components
+@using MudBlazor
+@using CrmFrontend.Models
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsEdit ? "Editar Empresa" : "Nueva Empresa")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="_model" OnValidSubmit="Submit">
+            <MudTextField @bind-Value="_model.Nombre" Label="Nombre" Required="true" RequiredError="Requerido" />
+            <MudTextField @bind-Value="_model.Industria" Label="Industria" Class="mt-2" />
+            <MudTextField @bind-Value="_model.Direccion" Label="Dirección" Lines="2" Class="mt-2" />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="mt-4">Guardar</MudButton>
+            <MudButton Variant="Variant.Text" OnClick="Cancel" Class="mt-4">Cancelar</MudButton>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Empresa Empresa { get; set; } = default!;
+
+    private Empresa _model = new();
+    private bool IsEdit => Empresa.Id > 0;
+
+    protected override void OnInitialized()
+    {
+        _model = new Empresa
+        {
+            Id = Empresa.Id,
+            Nombre = Empresa.Nombre,
+            Industria = Empresa.Industria,
+            Direccion = Empresa.Direccion
+        };
+    }
+
+    private void Submit()
+    {
+        MudDialog.Close(DialogResult.Ok(_model));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

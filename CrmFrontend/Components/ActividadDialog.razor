@@ -1,0 +1,76 @@
+@namespace CrmFrontend.Components
+@using MudBlazor
+@using CrmFrontend.Models
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsEdit ? "Editar Actividad" : "Nueva Actividad")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="_model" OnValidSubmit="Submit">
+            <MudSelect T="string" @bind-Value="_model.Tipo" Label="Tipo" Required="true" Class="mt-2">
+                <MudSelectItem Value="@("Llamada")">Llamada</MudSelectItem>
+                <MudSelectItem Value="@("Email")">Email</MudSelectItem>
+                <MudSelectItem Value="@("Reunión")">Reunión</MudSelectItem>
+                <MudSelectItem Value="@("Otro")">Otro</MudSelectItem>
+            </MudSelect>
+            <MudDatePicker @bind-Date="_fecha" Label="Fecha" Required="true" Class="mt-2" />
+            <MudTextField @bind-Value="_model.Notas" Label="Notas" Lines="3" Class="mt-2" />
+            @if (ContactoId > 0)
+            {
+                <MudTextField Value="@_contactoNombre" Label="Contacto" ReadOnly="true" Class="mt-2" />
+            }
+            else
+            {
+                <MudSelect T="int" @bind-Value="_model.ContactoId" Label="Contacto" Required="true" Class="mt-2">
+                    @foreach (var c in _contactos)
+                    {
+                        <MudSelectItem Value="@c.Id">@c.Nombre</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            <MudStack Row="true" Class="mt-4">
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">Guardar</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="Cancel">Cancelar</MudButton>
+            </MudStack>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Actividad Actividad { get; set; } = default!;
+    [Parameter] public int ContactoId { get; set; }
+    [Parameter] public string? ContactoNombre { get; set; }
+    [Parameter] public List<Contacto> Contactos { get; set; } = [];
+
+    private Actividad _model = new();
+    private DateTime? _fecha;
+    private string _contactoNombre = "";
+    private List<Contacto> _contactos = [];
+    private bool IsEdit => Actividad.Id > 0;
+
+    protected override void OnInitialized()
+    {
+        _model = new Actividad
+        {
+            Id = Actividad.Id,
+            ContactoId = Actividad.ContactoId > 0 ? Actividad.ContactoId : ContactoId,
+            Tipo = Actividad.Tipo,
+            Notas = Actividad.Notas,
+            Fecha = Actividad.Fecha
+        };
+        _fecha = _model.Fecha;
+        _contactoNombre = ContactoNombre ?? "";
+        _contactos = Contactos;
+    }
+
+    private void Submit()
+    {
+        if (_fecha.HasValue)
+            _model.Fecha = _fecha.Value;
+        MudDialog.Close(DialogResult.Ok(_model));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

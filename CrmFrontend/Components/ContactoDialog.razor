@@ -1,0 +1,70 @@
+@namespace CrmFrontend.Components
+@using MudBlazor
+@using CrmFrontend.Models
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsEdit ? "Editar Contacto" : "Nuevo Contacto")</MudText>
+        </TitleContent>
+        <DialogContent>
+            <EditForm Model="_model" OnValidSubmit="Submit">
+                <MudTextField @bind-Value="_model.Nombre" Label="Nombre" Required="true" RequiredError="Requerido" />
+                <MudTextField @bind-Value="_model.Email" Label="Email" InputType="InputType.Email" Class="mt-2" />
+                <MudTextField @bind-Value="_model.Telefono" Label="Teléfono" Class="mt-2" />
+                <MudTextField @bind-Value="_model.Cargo" Label="Cargo" Class="mt-2" />
+                <MudSelect T="int" @bind-Value="_model.EmpresaId" Label="Empresa" Required="true" Class="mt-2">
+                    @foreach (var e in _empresas)
+                {
+                    <MudSelectItem Value="@e.Id">@e.Nombre</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="string" @bind-Value="_model.Status" Label="Estado" Required="true" Class="mt-2">
+                <MudSelectItem Value="@("Nuevo")">Nuevo</MudSelectItem>
+                <MudSelectItem Value="@("Contactado")">Contactado</MudSelectItem>
+                <MudSelectItem Value="@("Negociación")">Negociación</MudSelectItem>
+                <MudSelectItem Value="@("Ganado")">Ganado</MudSelectItem>
+                <MudSelectItem Value="@("Perdido")">Perdido</MudSelectItem>
+            </MudSelect>
+            <MudSwitch @bind-Value="_model.Activo" Label="Activo" Color="Color.Primary" Class="mt-2" />
+            <MudStack Row="true" Class="mt-4">
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary">Guardar
+                </MudButton>
+                <MudButton Variant="Variant.Text" OnClick="Cancel">Cancelar</MudButton>
+            </MudStack>
+        </EditForm>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Contacto Contacto { get; set; } = default!;
+    [Parameter] public List<Empresa> Empresas { get; set; } = [];
+
+    private Contacto _model = new();
+    private List<Empresa> _empresas = [];
+    private bool IsEdit => Contacto.Id > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _empresas = Empresas;
+        _model = new Contacto
+            {
+                Id = Contacto.Id,
+                Nombre = Contacto.Nombre,
+                Email = Contacto.Email,
+                Telefono = Contacto.Telefono,
+                Cargo = Contacto.Cargo,
+                EmpresaId = Contacto.EmpresaId,
+                Activo = Contacto.Activo,
+                Status = string.IsNullOrWhiteSpace(Contacto.Status) ? "Nuevo" : Contacto.Status
+            };
+        await Task.CompletedTask;
+    }
+
+    private void Submit()
+    {
+        MudDialog.Close(DialogResult.Ok(_model));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

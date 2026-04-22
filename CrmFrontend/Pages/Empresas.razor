@@ -1,0 +1,141 @@
+@page "/empresas"
+
+<PageTitle>Empresas - CRM</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Empresas</MudText>
+
+<MudCard>
+    <MudCardContent>
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+            <MudTextField @bind-Value="_searchString" Placeholder="Buscar..." Adornment="Adornment.Start"
+                AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                OnClick="OpenCreateDialog">
+                Nueva Empresa
+            </MudButton>
+        </MudStack>
+
+        @if (_loading)
+        {
+            <LoadingIndicator Visible="true" />
+        }
+        else
+        {
+            <MudDataGrid Items="@_filteredEmpresas" Dense="true" Hover="true" Striped="true">
+                <Columns>
+                    <PropertyColumn Property="x => x.Nombre" Title="Nombre" />
+                    <PropertyColumn Property="x => x.Industria" Title="Industria" />
+                    <PropertyColumn Property="x => x.Direccion" Title="Dirección" />
+                    <TemplateColumn Title="Acciones" Context="cell">
+                        <CellTemplate>
+                            <MudStack Row="true" Spacing="1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Primary"
+                                    Href="@($"/empresas/{cell.Item.Id}")" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
+                                    OnClick="@(() => OpenEditDialog(cell.Item))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                    OnClick="@(() => DeleteEmpresa(cell.Item))" />
+                            </MudStack>
+                        </CellTemplate>
+                    </TemplateColumn>
+                </Columns>
+            </MudDataGrid>
+        }
+    </MudCardContent>
+</MudCard>
+
+@code {
+    [Inject] private IEmpresaService EmpresaService { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private bool _loading = true;
+    private List<Empresa> _empresas = [];
+    private IEnumerable<Empresa> _filteredEmpresas => string.IsNullOrWhiteSpace(_searchString)
+    ? _empresas
+    : _empresas.Where(e => (e.Nombre?.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ?? false) ||
+    (e.Industria?.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ?? false) ||
+    (e.Direccion?.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ?? false));
+    private string _searchString = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        var result = await EmpresaService.GetAllAsync();
+        if (result.Success && result.Data != null)
+            _empresas = result.Data;
+        else
+            Snackbar.Add(result.ErrorMessage ?? "Error al cargar", Severity.Error);
+        _loading = false;
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var parameters = new DialogParameters { ["Empresa"] = new Empresa() };
+        var options = new DialogOptions { CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<EmpresaDialog>("Nueva Empresa", parameters, options);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Empresa created)
+        {
+            var createRes = await EmpresaService.CreateAsync(created);
+            if (createRes.Success)
+            {
+                Snackbar.Add("Empresa creada", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                Snackbar.Add(createRes.ErrorMessage ?? "Error al crear", Severity.Error);
+            }
+        }
+    }
+
+    private async Task OpenEditDialog(Empresa e)
+    {
+        var parameters = new DialogParameters { ["Empresa"] = e };
+        var dialog = await DialogService.ShowAsync<EmpresaDialog>("Editar Empresa", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Empresa updated)
+        {
+            var updRes = await EmpresaService.UpdateAsync(e.Id, updated);
+            if (updRes.Success)
+            {
+                Snackbar.Add("Empresa actualizada", Severity.Success);
+                await LoadData();
+            }
+            else
+            {
+                Snackbar.Add(updRes.ErrorMessage ?? "Error al actualizar", Severity.Error);
+            }
+        }
+    }
+
+    private async Task DeleteEmpresa(Empresa e)
+    {
+        var parameters = new DialogParameters
+            {
+                ["Title"] = "Eliminar Empresa",
+                ["Content"] = $"¿Eliminar la empresa '{e.Nombre}'?",
+                ["ConfirmText"] = "Eliminar"
+            };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled)
+        {
+            var del = await EmpresaService.DeleteAsync(e.Id);
+            if (del.Success)
+            {
+                Snackbar.Add("Empresa eliminada", Severity.Success);
+                await LoadData();
+            }
+            else
+                Snackbar.Add(del.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+}

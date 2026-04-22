@@ -1,0 +1,13 @@
+@namespace CrmFrontend.Components
+@using MudBlazor
+
+@if (Visible)
+{
+    <MudOverlay Visible="true" ZIndex="1000" Class="d-flex align-center justify-center">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+    </MudOverlay>
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+}

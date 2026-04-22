@@ -1,0 +1,201 @@
+@page "/contactos"
+
+<PageTitle>Contactos - CRM</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Contactos</MudText>
+
+<MudCard>
+    <MudCardContent>
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+            <MudStack Row="true" Spacing="2">
+                <MudTextField @bind-Value="_searchString" Placeholder="Buscar..." Adornment="Adornment.Start"
+                    AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Style="max-width: 250px;" />
+                <MudSelect T="int?" @bind-Value="_filterEmpresaId" Label="Filtrar por Empresa" Clearable="true"
+                    Style="min-width: 200px;">
+                    @foreach (var e in _empresas)
+                    {
+                        <MudSelectItem T="int?" Value="@((int?)e.Id)">@e.Nombre</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudStack>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                OnClick="OpenCreateDialog">
+                Nuevo Contacto
+            </MudButton>
+        </MudStack>
+
+        @if (_loading)
+        {
+            <LoadingIndicator Visible="true" />
+        }
+        else
+        {
+            <MudDataGrid Items="@_filteredContactos" Dense="true" Hover="true" Striped="true">
+                <Columns>
+                    <PropertyColumn Property="x => x.Nombre" Title="Nombre" />
+                    <PropertyColumn Property="x => x.Email" Title="Email" />
+                    <PropertyColumn Property="x => x.Telefono" Title="Teléfono" />
+                    <PropertyColumn Property="x => x.Cargo" Title="Cargo" />
+                    <TemplateColumn Title="Estado" Context="cell">
+                        <CellTemplate>
+                            <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(cell.Item.Status)">
+                                @(cell.Item.Status ?? "Nuevo")</MudChip>
+                            </CellTemplate>
+                        </TemplateColumn>
+                        <PropertyColumn Property="x => x.Activo" Title="Activo">
+                            <CellTemplate Context="cell">
+                                <MudChip T="string" Size="Size.Small"
+                                    Color="@(cell.Item.Activo ? Color.Success : Color.Default)">@(cell.Item.Activo ? "Sí" :
+                            "No")</MudChip>
+                            </CellTemplate>
+                        </PropertyColumn>
+                        <TemplateColumn Title="Empresa" Context="cell">
+                            <CellTemplate>
+                                @{
+                                var emp = _empresas.FirstOrDefault(x => x.Id == cell.Item.EmpresaId);
+                                <MudLink Href="@($"/empresas/{cell.Item.EmpresaId}")">@(emp?.Nombre ?? "-")</MudLink>
+                            }
+                        </CellTemplate>
+                    </TemplateColumn>
+                    <TemplateColumn Title="Acciones" Context="cell">
+                        <CellTemplate>
+                            <MudStack Row="true" Spacing="1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Primary"
+                                    Href="@($"/contactos/{cell.Item.Id}")" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
+                                    OnClick="@(() => OpenEditDialog(cell.Item))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                    OnClick="@(() => DeleteContacto(cell.Item))" />
+                            </MudStack>
+                        </CellTemplate>
+                    </TemplateColumn>
+                </Columns>
+            </MudDataGrid>
+        }
+    </MudCardContent>
+</MudCard>
+
+@code {
+    [Inject] private IContactoService ContactoService { get; set; } = default!;
+    [Inject] private IEmpresaService EmpresaService { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    [SupplyParameterFromQuery] public int? EmpresaId { get; set; }
+
+    private bool _loading = true;
+    private List<Contacto> _contactos = [];
+    private List<Empresa> _empresas = [];
+    private string _searchString = "";
+    private int? _filterEmpresaId;
+
+    private IEnumerable<Contacto> _filteredContactos
+    {
+        get
+        {
+            var q = _contactos.AsEnumerable();
+            if (_filterEmpresaId.HasValue && _filterEmpresaId.Value > 0)
+                q = q.Where(c => c.EmpresaId == _filterEmpresaId.Value);
+            if (!string.IsNullOrWhiteSpace(_searchString))
+                q = q.Where(c =>
+                (c.Nombre?.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (c.Email?.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ?? false));
+            return q;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _filterEmpresaId = EmpresaId;
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        var conTask = ContactoService.GetAllAsync();
+        var empTask = EmpresaService.GetAllAsync();
+        await Task.WhenAll(conTask, empTask);
+
+        var conRes = await conTask;
+        var empRes = await empTask;
+
+        if (conRes.Success && conRes.Data != null) _contactos = conRes.Data;
+        else Snackbar.Add(conRes.ErrorMessage ?? "Error", Severity.Error);
+
+        if (empRes.Success && empRes.Data != null) _empresas = empRes.Data;
+
+        _loading = false;
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var parameters = new DialogParameters
+            {
+                ["Contacto"] = new Contacto { EmpresaId = _filterEmpresaId ?? _empresas.FirstOrDefault()?.Id ?? 0 },
+                ["Empresas"] = _empresas
+            };
+        var dialog = await DialogService.ShowAsync<ContactoDialog>("Nuevo Contacto", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Contacto created)
+        {
+            var createRes = await ContactoService.CreateAsync(created);
+            if (createRes.Success)
+            {
+                Snackbar.Add("Contacto creado", Severity.Success);
+                await LoadData();
+            }
+            else Snackbar.Add(createRes.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+
+    private async Task OpenEditDialog(Contacto c)
+    {
+        var parameters = new DialogParameters { ["Contacto"] = c, ["Empresas"] = _empresas };
+        var dialog = await DialogService.ShowAsync<ContactoDialog>("Editar Contacto", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Contacto updated)
+        {
+            var updRes = await ContactoService.UpdateAsync(c.Id, updated);
+            if (updRes.Success)
+            {
+                Snackbar.Add("Contacto actualizado", Severity.Success);
+                await LoadData();
+            }
+            else Snackbar.Add(updRes.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+
+    private async Task DeleteContacto(Contacto c)
+    {
+        var parameters = new DialogParameters
+            {
+                ["Title"] = "Eliminar Contacto",
+                ["Content"] = $"¿Eliminar el contacto '{c.Nombre}'?",
+                ["ConfirmText"] = "Eliminar"
+            };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled)
+        {
+            var del = await ContactoService.DeleteAsync(c.Id);
+            if (del.Success)
+            {
+                Snackbar.Add("Contacto eliminado", Severity.Success);
+                await LoadData();
+            }
+            else Snackbar.Add(del.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+
+    private Color GetStatusColor(string? status) => status switch
+    {
+        "Nuevo" => Color.Info,
+        "Contactado" => Color.Primary,
+        "Negociación" => Color.Warning,
+        "Ganado" => Color.Success,
+        "Perdido" => Color.Error,
+        _ => Color.Default
+    };
+}

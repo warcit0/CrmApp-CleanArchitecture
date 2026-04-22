@@ -1,0 +1,174 @@
+@page "/actividades"
+
+<PageTitle>Actividades - CRM</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Actividades</MudText>
+
+<MudCard>
+    <MudCardContent>
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+            <MudStack Row="true" Spacing="2">
+                <MudTextField @bind-Value="_searchString" Placeholder="Buscar..." Adornment="Adornment.Start"
+                    AdornmentIcon="@Icons.Material.Filled.Search" Immediate="true" Style="max-width: 250px;" />
+                <MudSelect T="string" @bind-Value="_filterTipo" Label="Tipo" Clearable="true" Style="min-width: 150px;">
+                    <MudSelectItem Value="@("Llamada")">Llamada</MudSelectItem>
+                    <MudSelectItem Value="@("Email")">Email</MudSelectItem>
+                    <MudSelectItem Value="@("Reunión")">Reunión</MudSelectItem>
+                </MudSelect>
+            </MudStack>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                OnClick="OpenCreateDialog">
+                Nueva Actividad
+            </MudButton>
+        </MudStack>
+
+        @if (_loading)
+        {
+            <LoadingIndicator Visible="true" />
+        }
+        else
+        {
+            <MudDataGrid Items="@_filteredActividades" Dense="true" Hover="true" Striped="true">
+                <Columns>
+                    <PropertyColumn Property="x => x.Tipo" Title="Tipo" />
+                    <PropertyColumn Property="x => x.Fecha" Title="Fecha" Format="dd/MM/yyyy" />
+                    <PropertyColumn Property="x => x.Notas" Title="Notas" />
+                    <TemplateColumn Title="Contacto" Context="cell">
+                        <CellTemplate>
+                            @{
+                                var con = _contactos.FirstOrDefault(c => c.Id == cell.Item.ContactoId);
+                                <MudLink Href="@($"/contactos/{cell.Item.ContactoId}")">@(con?.Nombre ?? "-")</MudLink>
+                            }
+                        </CellTemplate>
+                    </TemplateColumn>
+                    <TemplateColumn Title="Acciones" Context="cell">
+                        <CellTemplate>
+                            <MudStack Row="true" Spacing="1">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
+                                    OnClick="@(() => OpenEditDialog(cell.Item))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                    OnClick="@(() => DeleteActividad(cell.Item))" />
+                            </MudStack>
+                        </CellTemplate>
+                    </TemplateColumn>
+                </Columns>
+            </MudDataGrid>
+        }
+    </MudCardContent>
+</MudCard>
+
+@code {
+    [Inject] private IActividadService ActividadService { get; set; } = default!;
+    [Inject] private IContactoService ContactoService { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private bool _loading = true;
+    private List<Actividad> _actividades = [];
+    private List<Contacto> _contactos = [];
+    private string _searchString = "";
+    private string? _filterTipo;
+
+    private IEnumerable<Actividad> _filteredActividades
+    {
+        get
+        {
+            var q = _actividades.AsEnumerable();
+            if (!string.IsNullOrWhiteSpace(_filterTipo))
+                q = q.Where(a => a.Tipo == _filterTipo);
+            if (!string.IsNullOrWhiteSpace(_searchString))
+                q = q.Where(a => (a.Notas?.Contains(_searchString, StringComparison.OrdinalIgnoreCase) ?? false));
+            return q.OrderByDescending(a => a.Fecha);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        var actTask = ActividadService.GetAllAsync();
+        var conTask = ContactoService.GetAllAsync();
+        await Task.WhenAll(actTask, conTask);
+
+        var actRes = await actTask;
+        var conRes = await conTask;
+
+        if (actRes.Success && actRes.Data != null) _actividades = actRes.Data;
+        else Snackbar.Add(actRes.ErrorMessage ?? "Error", Severity.Error);
+
+        if (conRes.Success && conRes.Data != null) _contactos = conRes.Data;
+
+        _loading = false;
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var parameters = new DialogParameters
+            {
+                ["Actividad"] = new Actividad { Fecha = DateTime.Today },
+                ["ContactoId"] = 0,
+                ["Contactos"] = _contactos
+            };
+        var dialog = await DialogService.ShowAsync<ActividadDialog>("Nueva Actividad", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Actividad created)
+        {
+            var createRes = await ActividadService.CreateAsync(created);
+            if (createRes.Success)
+            {
+                Snackbar.Add("Actividad creada", Severity.Success);
+                await LoadData();
+            }
+            else Snackbar.Add(createRes.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+
+    private async Task OpenEditDialog(Actividad a)
+    {
+        var parameters = new DialogParameters
+            {
+                ["Actividad"] = a,
+                ["ContactoId"] = a.ContactoId,
+                ["ContactoNombre"] = _contactos.FirstOrDefault(c => c.Id == a.ContactoId)?.Nombre ?? "",
+                ["Contactos"] = _contactos
+            };
+        var dialog = await DialogService.ShowAsync<ActividadDialog>("Editar Actividad", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled && res.Data is Actividad updated)
+        {
+            var updRes = await ActividadService.UpdateAsync(a.Id, updated);
+            if (updRes.Success)
+            {
+                Snackbar.Add("Actividad actualizada", Severity.Success);
+                await LoadData();
+            }
+            else Snackbar.Add(updRes.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+
+    private async Task DeleteActividad(Actividad a)
+    {
+        var parameters = new DialogParameters
+            {
+                ["Title"] = "Eliminar Actividad",
+                ["Content"] = "¿Eliminar esta actividad?",
+                ["ConfirmText"] = "Eliminar"
+            };
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirmar", parameters);
+        var res = await dialog.Result;
+        if (res != null && !res.Canceled)
+        {
+            var del = await ActividadService.DeleteAsync(a.Id);
+            if (del.Success)
+            {
+                Snackbar.Add("Actividad eliminada", Severity.Success);
+                await LoadData();
+            }
+            else Snackbar.Add(del.ErrorMessage ?? "Error", Severity.Error);
+        }
+    }
+}
